@@ -206,8 +206,7 @@ func (u *macUI) build() fyne.CanvasObject {
 	u.billTo = widget.NewEntry()
 	u.billTo.SetPlaceHolder("Who the invoice is for")
 	u.period = newDatePicker(u.win, "Mon Jan 2, 2006", func(time.Time) { u.refreshPeriodPreview() })
-	u.periodLbl = hint("")
-	u.periodLbl.Wrapping = fyne.TextWrapWord
+	u.periodLbl = hint("\n")
 	u.rate = widget.NewEntry()
 	u.rate.SetPlaceHolder("optional")
 	u.tax = widget.NewEntry()
@@ -242,8 +241,8 @@ func (u *macUI) build() fyne.CanvasObject {
 
 	// ----- right: month list -----
 	u.monthLbl = widget.NewLabelWithStyle("", fyne.TextAlignCenter, fyne.TextStyle{Bold: true})
-	prev := widget.NewButton("◀", func() { u.month = u.month.AddDate(0, -1, 0); u.refreshList() })
-	next := widget.NewButton("▶", func() { u.month = u.month.AddDate(0, 1, 0); u.refreshList() })
+	prev := widget.NewButtonWithIcon("", theme.NavigateBackIcon(), func() { u.month = u.month.AddDate(0, -1, 0); u.refreshList() })
+	next := widget.NewButtonWithIcon("", theme.NavigateNextIcon(), func() { u.month = u.month.AddDate(0, 1, 0); u.refreshList() })
 	thisMonth := widget.NewButton("Today", func() { u.month = today(); u.refreshList() })
 	export := widget.NewButton("Export year to CSV", u.exportCSV)
 	folder := widget.NewButton("Open data folder", func() { _ = os.MkdirAll(u.dataDir, 0o755); openPath(u.dataDir) })
@@ -406,13 +405,14 @@ func (u *macUI) refreshList() {
 	txt += fmt.Sprintf("\n%d GST payable (from %d invoice%s):   %s", m.Year(), len(g.Rows), plural(len(g.Rows)), fmtMoney(g.GST))
 	u.totalsLbl.SetText(txt)
 	u.refreshPeriodPreview()
+	u.relayout()
 }
 
 func (u *macUI) refreshPeriodPreview() {
 	ps := u.period.date
 	pe := PeriodEnd(ps)
 	t := totalsOf(u.store.InRange(ps, pe))
-	u.periodLbl.SetText(fmt.Sprintf("to %s (2 weeks) · logged %d day%s, %s hours",
+	u.periodLbl.SetText(fmt.Sprintf("to %s (2 weeks)\nLogged: %d day%s, %s hours",
 		pe.Format("Mon Jan 2, 2006"), t.Days, plural(t.Days), fmtNum(t.Hours)))
 }
 
@@ -436,6 +436,14 @@ func (u *macUI) persist() bool {
 		return false
 	}
 	return true
+}
+
+// relayout re-runs layout for the whole window after text changes that alter
+// a widget's size (Fyne doesn't re-lay-out parents on its own).
+func (u *macUI) relayout() {
+	if c := u.win.Content(); c != nil {
+		c.Refresh()
+	}
 }
 
 func (u *macUI) warn(msg string) { dialog.ShowInformation(appTitle, msg, u.win) }
@@ -592,6 +600,7 @@ func (u *macUI) updateInvoiceUI() {
 		u.invEdit.Hide()
 		u.invMake.SetText("Create invoice PDF")
 	}
+	u.relayout()
 }
 
 func (u *macUI) onInvEdit() {
