@@ -1,0 +1,21 @@
+go-gl/glfw: internal error: an invalid error was not accepted by the caller: FormatUnavailable: NSGL: Failed to find a suitable pixel format
+go-gl/glfw: Please report this in the Go package issue tracker.
+panic: FormatUnavailable: NSGL: Failed to find a suitable pixel format
+
+goroutine 1 [running, locked to thread]:
+github.com/go-gl/glfw/v3.3/glfw.acceptError({0x1400013dce8, 0x2, 0x0?})
+	github.com/go-gl/glfw/v3.3/glfw@v0.0.0-20240506104042-037f3cc74f2a/error.go:181 +0x208
+github.com/go-gl/glfw/v3.3/glfw.CreateWindow(0x49c, 0x2f8, {0x102db952f?, 0x0?}, 0x0, 0x0)
+	github.com/go-gl/glfw/v3.3/glfw@v0.0.0-20240506104042-037f3cc74f2a/window.go:349 +0x1a0
+fyne.io/fyne/v2/internal/driver/glfw.(*window).create(0x1400028fd40)
+	fyne.io/fyne/v2@v2.6.1/internal/driver/glfw/window_desktop.go:746 +0x11c
+fyne.io/fyne/v2/internal/driver/glfw.(*window).ShowAndRun.(*window).Show.func1()
+	fyne.io/fyne/v2@v2.6.1/internal/driver/glfw/window.go:144 +0x40
+fyne.io/fyne/v2/internal/async.EnsureMain(0x14001a385f0)
+	fyne.io/fyne/v2@v2.6.1/internal/async/goroutine.go:46 +0x48
+fyne.io/fyne/v2/internal/driver/glfw.(*window).Show(...)
+	fyne.io/fyne/v2@v2.6.1/internal/driver/glfw/window.go:136
+fyne.io/fyne/v2/internal/driver/glfw.(*window).ShowAndRun(0x1400028fd40)
+	fyne.io/fyne/v2@v2.6.1/internal/driver/glfw/window.go:221 +0x60
+main.main()
+	worklog/gui_mac.go:158 +0x218
