@@ -1,0 +1,107 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Fetch dependencies
+        run: |
+          go get fyne.io/fyne/v2@v2.6.1
+          go mod tidy
+      - name: Test shared logic
+        run: go test ./...
+      - name: Build universal binary
+        run: |
+          mkdir -p build
+          CGO_ENABLED=1 GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o build/WorkLog-arm64 .
+          CGO_ENABLED=1 GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o build/WorkLog-amd64 .
+          lipo -create -output build/WorkLog build/WorkLog-arm64 build/WorkLog-amd64
+          lipo -info build/WorkLog
+      - name: Make app bundle
+        run: |
+          APP="build/Work Log.app"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          cp build/WorkLog "$APP/Contents/MacOS/WorkLog"
+          cp packaging/Info.plist "$APP/Contents/Info.plist"
+          ICONSET=build/icon.iconset; mkdir -p $ICONSET
+          for s in 16 32 128 256 512; do
+            sips -z $s $s packaging/icon.png --out $ICONSET/icon_${s}x${s}.png >/dev/null
+            d=$((s*2)); sips -z $d $d packaging/icon.png --out $ICONSET/icon_${s}x${s}@2x.png >/dev/null
+          done
+          iconutil -c icns $ICONSET -o "$APP/Contents/Resources/icon.icns"
+          codesign --force --deep -s - "$APP"
+          codesign --verify --verbose "$APP"
+          (cd build && ditto -c -k --keepParent "Work Log.app" ../WorkLog-mac.zip)
+      - name: Launch test with sample data
+        run: |
+          export WORKLOG_DIR="$RUNNER_TEMP/wl"
+          mkdir -p "$WORKLOG_DIR" && cp testdata/worklog.json "$WORKLOG_DIR/"
+          "build/Work Log.app/Contents/MacOS/WorkLog" > launch.log 2>&1 &
+          PID=$!
+          sleep 15
+          screencapture -x screenshot.png || true
+          if kill -0 $PID 2>/dev/null; then echo "APP RUNNING OK"; else echo "APP EXITED"; cat launch.log; exit 1; fi
+          kill $PID || true
+          cat launch.log
+      - name: Publish screenshot to ci-screens branch
+        if: always()
+        run: |
+          [ -f screenshot.png ] || exit 0
+          sips -Z 1600 screenshot.png >/dev/null
+          git config user.name "worklog-ci"; git config user.email "ci@users.noreply.github.com"
+          git fetch origin ci-screens || true
+          git switch --orphan ci-screens-tmp
+          git rm -rf --cached . >/dev/null 2>&1 || true
+          git add -f screenshot.png
+          [ -f launch.log ] && git add -f launch.log
+          git commit -m "screenshot ${GITHUB_SHA}" >/dev/null
+          git push -f origin HEAD:ci-screens
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WorkLog-mac
+          path: WorkLog-mac.zip
+
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build WorkLog.exe
+        run: |
+          go get fyne.io/fyne/v2@v2.6.1
+          go mod tidy
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H windowsgui -s -w" -o WorkLog.exe .
+          zip WorkLog-windows.zip WorkLog.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WorkLog-windows
+          path: WorkLog-windows.zip
+
+  release:
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Update "latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view latest -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create latest -R "$GITHUB_REPOSITORY" --title "Latest build" --notes "Built automatically from main."
+          gh release upload latest WorkLog-mac.zip WorkLog-windows.zip -R "$GITHUB_REPOSITORY" --clobber

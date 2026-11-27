@@ -1,0 +1,5 @@
+WorkLog.exe
+*.pdf
+*.png
+!packaging/icon.png
+build/
