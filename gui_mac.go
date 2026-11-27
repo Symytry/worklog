@@ -105,7 +105,12 @@ func today() time.Time {
 	return time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, time.UTC)
 }
 
-func openPath(p string) { _ = exec.Command("open", p).Start() }
+func openPath(p string) {
+	if os.Getenv("WORKLOG_NO_OPEN") != "" {
+		return
+	}
+	_ = exec.Command("open", p).Start()
+}
 
 func dataDir() string {
 	if d := os.Getenv("WORKLOG_DIR"); d != "" {
